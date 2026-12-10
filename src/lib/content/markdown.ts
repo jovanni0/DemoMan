@@ -45,6 +45,7 @@ export async function renderMarkdown(markdown: string, glossary: Glossary): Prom
         .use(remarkSanctumDirectives, { glossary })
         .use(remarkRehype)
         .use(rehypeSlug)
+        .use(rehypeLabelTableCells)
         .use(rehypeWrapTables)
         .use(rehypeCollectHeadings, { headings })
         .use(rehypeStringify)
@@ -97,4 +98,84 @@ function rehypeWrapTables()
             return [SKIP, index + 1]
         })
     }
+}
+
+
+
+function rehypeLabelTableCells()
+{
+    return (tree: HastRoot) =>
+    {
+        visit(tree, "element", (node: Element) =>
+        {
+            if (node.tagName !== "table")
+            {
+                return
+            }
+
+            labelTableRows(node)
+        })
+    }
+}
+
+
+
+function labelTableRows(table: Element)
+{
+    const [header_row, ...body_rows] = collectElements(table, "tr")
+
+    if (header_row === undefined)
+    {
+        return
+    }
+
+    const header_labels = collectElements(header_row, "th").map(cell => toString(cell).trim())
+
+    for (const row of body_rows)
+    {
+        labelTableRow(row, header_labels)
+    }
+}
+
+
+
+function labelTableRow(row: Element, header_labels: string[])
+{
+    const cells = collectElements(row, "td")
+    const is_group_row = cells.slice(1).every(cell => toString(cell).trim() === "")
+
+    if (is_group_row)
+    {
+        row.properties.dataGroup = true
+        return
+    }
+
+    cells.forEach((cell, index) =>
+    {
+        const label = header_labels[index]
+
+        if (index === 0 || label === undefined || label === "")
+        {
+            return
+        }
+
+        cell.properties.dataLabel = label
+    })
+}
+
+
+
+function collectElements(root: Element, tag_name: string): Element[]
+{
+    const elements: Element[] = []
+
+    visit(root, "element", (node: Element) =>
+    {
+        if (node.tagName === tag_name)
+        {
+            elements.push(node)
+        }
+    })
+
+    return elements
 }
